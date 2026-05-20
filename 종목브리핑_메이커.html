@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>종목 브리핑 메이커</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --navy: #1E2761;
+    --navy2: #162045;
+    --ice: #CADCFC;
+    --green: #16A34A;
+    --green2: #DCFCE7;
+    --red: #DC2626;
+    --orange: #EA580C;
+    --org2: #FFF7ED;
+    --gray: #94A3B8;
+    --light: #F1F5F9;
+    --dark: #1E293B;
+    --slate: #475569;
+    --border: #E2E8F0;
+    --bg: #F8FAFC;
+    --white: #ffffff;
+    --purple-bg: #EEF2FF;
+    --purple: #6366F1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--dark); min-height: 100vh; }
+
+  /* ── 앱 레이아웃 ── */
+  .app { display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
+
+  /* ── 사이드패널 ── */
+  .side {
+    background: var(--white);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .side-header {
+    background: var(--navy);
+    color: #fff;
+    padding: 16px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .side-header span { font-size: 11px; font-weight: 400; color: var(--ice); display: block; margin-top: 2px; }
+  .section { border-bottom: 1px solid var(--border); padding: 14px 16px; }
+  .section-title { font-size: 11px; font-weight: 700; color: var(--slate); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .section-title::before { content: ''; width: 3px; height: 12px; background: var(--navy); border-radius: 2px; }
+  .field { margin-bottom: 8px; }
+  .field label { font-size: 11px; color: var(--slate); display: block; margin-bottom: 3px; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 7px 10px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--dark); outline: none;
+    transition: border 0.15s;
+    font-family: inherit;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--navy); }
+  .field textarea { resize: vertical; min-height: 52px; line-height: 1.5; }
+
+  .pt-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .pt-card-num { font-size: 10px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
+
+  .issue-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .issue-top { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .issue-top select { width: 80px; flex-shrink: 0; }
+  .issue-top input { flex: 1; }
+
+  .q-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .q-row .q-label { width: 100%; }
+  .q-row .q-label input { font-size: 12px; }
+  .q-row .q-val input { font-size: 12px; }
+  .q-row .q-unit { font-size: 11px; color: var(--gray); white-space: nowrap; }
+
+  .btn { width: 100%; padding: 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); color: var(--dark); cursor: pointer; margin-top: 2px; transition: background 0.1s; }
+  .btn:hover { background: var(--light); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+
+  /* ── 프리뷰 ── */
+  .main { padding: 24px; overflow-y: auto; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .toolbar h2 { font-size: 14px; color: var(--slate); font-weight: 500; }
+  .print-btn {
+    background: var(--navy); color: #fff; border: none;
+    padding: 9px 20px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; letter-spacing: -0.2px; transition: background 0.15s;
+  }
+  .print-btn:hover { background: var(--navy2); }
+
+  /* ── 브리핑 카드 ── */
+  #briefing {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    max-width: 900px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+  }
+
+  .b-header {
+    background: var(--navy);
+    color: #fff;
+    padding: 13px 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .b-header .name { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
+  .b-header .code { font-size: 12px; color: var(--ice); margin-left: 2px; }
+  .b-header .sector-tag {
+    font-size: 11px; background: rgba(255,255,255,0.12);
+    padding: 3px 10px; border-radius: 20px; color: var(--ice);
+    border: 1px solid rgba(202,220,252,0.3);
+  }
+  .b-header .spacer { flex: 1; }
+  .b-header .cap-info { font-size: 11px; color: var(--ice); }
+  .b-header .cap-info strong { font-size: 14px; color: #fff; }
+  .b-header .grade-badge {
+    padding: 5px 14px; border-radius: 20px;
+    font-size: 12px; font-weight: 700;
+  }
+  .b-header .target-info { font-size: 11px; color: var(--ice); }
+  .b-header .target-info strong { font-size: 13px; color: #fff; }
+
+  .b-body { display: grid; grid-template-columns: 1fr 1fr; }
+  .b-left { border-right: 1px solid var(--border); }
+  .b-right { }
+
+  .b-section-title {
+    background: var(--navy);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 14px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .b-section-title .icon { font-size: 13px; }
+
+  /* 투자 포인트 */
+  .pt-item { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .pt-item:last-child { border-bottom: none; }
+  .pt-item-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .pt-num { width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .pt-title { font-size: 12px; font-weight: 700; color: var(--dark); }
+  .pt-body { font-size: 11px; color: var(--slate); line-height: 1.65; padding-left: 30px; }
+
+  /* 차트 */
+  .chart-wrap { padding: 10px 14px 4px; }
+  .chart-note { font-size: 10px; color: var(--gray); text-align: right; padding: 0 14px 6px; }
+
+  /* 이슈 */
+  .issue-item { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: flex-start; }
+  .issue-item:last-child { border-bottom: none; }
+  .issue-tag { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; flex-shrink: 0; margin-top: 1px; }
+  .tag-실적 { background: var(--ice); color: var(--navy); }
+  .tag-이슈 { background: var(--org2); color: var(--orange); }
+  .tag-리포트 { background: var(--green2); color: var(--green); }
+  .tag-테마 { background: var(--purple-bg); color: var(--purple); }
+  .issue-date { font-size: 10px; color: var(--gray); margin-bottom: 2px; }
+  .issue-text { font-size: 11px; color: var(--dark); line-height: 1.55; }
+
+  .b-footer {
+    background: var(--navy2);
+    color: var(--ice);
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 8px;
+    letter-spacing: 0.1px;
+  }
+
+  /* ── 인쇄 ── */
+  @media print {
+    .side, .toolbar { display: none !important; }
+    .main { padding: 0; }
+    .app { display: block; }
+    #briefing { box-shadow: none; border: none; max-width: 100%; border-radius: 0; }
+    @page { margin: 10mm; size: A4 landscape; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ── 사이드패널 ── -->
+<div class="side">
+  <div class="side-header">
+    📊 종목 브리핑 메이커
+    <span>입력하면 오른쪽이 실시간으로 바뀝니다</span>
+  </div>
+
+  <!-- 기본 정보 -->
+  <div class="section">
+    <div class="section-title">기본 정보</div>
+    <div class="field"><label>종목명</label><input id="i-name" value="삼성전자" oninput="render()"></div>
+    <div class="field"><label>종목코드</label><input id="i-code" value="005930" oninput="render()"></div>
+    <div class="field"><label>섹터</label><input id="i-sector" value="반도체" oninput="render()"></div>
+    <div class="field"><label>시가총액</label><input id="i-cap" value="430조" oninput="render()"></div>
+    <div class="field"><label>목표주가</label><input id="i-target" value="90,000원" oninput="render()"></div>
+    <div class="field"><label>날짜</label><input id="i-date" value="2026.05.20" oninput="render()"></div>
+    <div class="field"><label>투자의견</label>
+      <select id="i-grade" onchange="render()">
+        <option>★★★ 매수</option>
+        <option>★★☆ 중립</option>
+        <option>★☆☆ 매도검토</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 분기 실적 -->
+  <div class="section">
+    <div class="section-title">분기 영업이익 (조원)</div>
+    <div id="q-inputs"></div>
+    <div class="btn-row">
+      <button class="btn" onclick="addQ()">+ 분기 추가</button>
+      <button class="btn" onclick="removeQ()">− 마지막 제거</button>
+    </div>
+  </div>
+
+  <!-- 투자 포인트 -->
+  <div class="section">
+    <div class="section-title">핵심 투자 포인트</div>
+    <div id="pts-panel"></div>
+  </div>
+
+  <!-- 이슈/뉴스 -->
+  <div class="section">
+    <div class="section-title">최근 이슈 / 뉴스</div>
+    <div id="issues-panel"></div>
+  </div>
+
+  <!-- 하단 여백 -->
+  <div style="height:40px"></div>
+</div>
+
+<!-- ── 메인 프리뷰 ── -->
+<div class="main">
+  <div class="toolbar">
+    <h2>미리보기 — 수정하면 바로 반영됩니다</h2>
+    <button class="print-btn" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+  </div>
+  <div id="briefing"></div>
+</div>
+
+</div>
+
+<script>
+let chartInst = null;
+
+const quarters = [
+  {label:'23Q3',val:2.4},{label:'23Q4',val:2.8},{label:'24Q1',val:6.6},
+  {label:'24Q2',val:10.4},{label:'24Q3',val:9.2},{label:'24Q4',val:6.5},
+  {label:'25Q1',val:6.7},{label:'25Q2E',val:12.0}
+];
+
+const points = [
+  {title:'반도체 업황 V자 반등 구간 진입', body:'메모리 가격 QoQ +15% 전망, 2H 실적 급반등\n고객사 재고 정상화 완료 → 신규 발주 재개 확인됨'},
+  {title:'HBM3E 독점 공급 → AI 최대 수혜주', body:'엔비디아向 HBM3E 사실상 단독 공급 유지 중\nAI 서버 투자 사이클 최소 3년 이상 지속 전망'},
+  {title:'밸류에이션 역사적 저점 – 하방 제한적', body:'선행 PER 10.2x = 2019년 이후 최저 구간\n동종업계 대비 30% 할인, 자사주 매입 병행 중'},
+];
+
+const issues = [
+  {tag:'실적', date:'25.05.15', text:'1Q25 영업이익 6.7조, 컨센서스 상회 → HBM 판가 상승 효과'},
+  {tag:'이슈', date:'25.05.10', text:'미·중 반도체 규제 확대 우려 → 단기 불확실성 요인'},
+  {tag:'리포트', date:'25.05.02', text:'NH투자 목표가 95,000원 상향 → 주요 증권사 상향 릴레이'},
+];
+
+function gradeColor(g) {
+  if (g.includes('매수')) return '#16A34A';
+  if (g.includes('중립')) return '#EA580C';
+  return '#DC2626';
+}
+
+function buildQInputs() {
+  const c = document.getElementById('q-inputs');
+  c.innerHTML = '';
+  quarters.forEach((q, i) => {
+    c.innerHTML += `
+      <div class="q-row">
+        <div class="q-label"><input value="${q.label}" oninput="quarters[${i}].label=this.value;render()" placeholder="분기명"></div>
+        <div class="q-val"><input type="number" step="0.1" value="${q.val}" oninput="quarters[${i}].val=parseFloat(this.value)||0;render()" style="width:64px;text-align:right"></div>
+        <div class="q-unit">조원</div>
+      </div>`;
+  });
+}
+
+function addQ() { quarters.push({label:'신규', val:0}); buildQInputs(); render(); }
+function removeQ() { if (quarters.length > 1) { quarters.pop(); buildQInputs(); render(); } }
+
+function buildPanels() {
+  const pp = document.getElementById('pts-panel');
+  pp.innerHTML = '';
+  points.forEach((p, i) => {
+    pp.innerHTML += `
+      <div class="pt-card">
+        <div class="pt-card-num">포인트 ${i+1}</div>
+        <div class="field" style="margin-bottom:5px"><input value="${p.title}" oninput="points[${i}].title=this.value;render()" placeholder="제목"></div>
+        <div class="field" style="margin:0"><textarea oninput="points[${i}].body=this.value;render()" placeholder="설명 (2줄)">${p.body}</textarea></div>
+      </div>`;
+  });
+
+  const ip = document.getElementById('issues-panel');
+  ip.innerHTML = '';
+  issues.forEach((iss, i) => {
+    ip.innerHTML += `
+      <div class="issue-card">
+        <div class="issue-top">
+          <select class="field" style="margin:0;width:80px;padding:5px 6px;font-size:12px" onchange="issues[${i}].tag=this.value;render()">
+            <option ${iss.tag==='실적'?'selected':''}>실적</option>
+            <option ${iss.tag==='이슈'?'selected':''}>이슈</option>
+            <option ${iss.tag==='리포트'?'selected':''}>리포트</option>
+            <option ${iss.tag==='테마'?'selected':''}>테마</option>
+          </select>
+          <input value="${iss.date}" oninput="issues[${i}].date=this.value;render()" placeholder="날짜" style="width:80px;font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--dark)">
+        </div>
+        <div class="field" style="margin:0"><textarea oninput="issues[${i}].text=this.value;render()" placeholder="이슈 내용">${iss.text}</textarea></div>
+      </div>`;
+  });
+}
+
+function render() {
+  const name   = document.getElementById('i-name').value;
+  const code   = document.getElementById('i-code').value;
+  const sector = document.getElementById('i-sector').value;
+  const cap    = document.getElementById('i-cap').value;
+  const target = document.getElementById('i-target').value;
+  const date   = document.getElementById('i-date').value;
+  const grade  = document.getElementById('i-grade').value;
+  const gc     = gradeColor(grade);
+
+  const ptsHTML = points.map((p, i) => `
+    <div class="pt-item">
+      <div class="pt-item-head">
+        <div class="pt-num">${String(i+1).padStart(2,'0')}</div>
+        <div class="pt-title">${p.title}</div>
+      </div>
+      <div class="pt-body">${p.body.replace(/\n/g,'<br>')}</div>
+    </div>`).join('');
+
+  const issHTML = issues.map(iss => `
+    <div class="issue-item">
+      <span class="issue-tag tag-${iss.tag}">${iss.tag}</span>
+      <div>
+        <div class="issue-date">${iss.date}</div>
+        <div class="issue-text">${iss.text}</div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('briefing').innerHTML = `
+    <div class="b-header">
+      <span class="name">${name}</span>
+      <span class="code">${code}</span>
+      <span class="sector-tag">${sector}</span>
+      <span style="font-size:11px;color:var(--ice)">${date}</span>
+      <div class="spacer"></div>
+      <div class="cap-info">시총 <strong>${cap}</strong></div>
+      <div class="grade-badge" style="background:${gc}">${grade}</div>
+      <div class="target-info">목표 <strong>${target}</strong></div>
+    </div>
+
+    <div class="b-body">
+      <div class="b-left">
+        <div class="b-section-title"><span class="icon">💡</span> 핵심 투자 포인트</div>
+        ${ptsHTML}
+      </div>
+      <div class="b-right">
+        <div class="b-section-title"><span class="icon">📊</span> 분기 영업이익 추이 (조원)</div>
+        <div class="chart-wrap">
+          <div style="position:relative;width:100%;height:190px">
+            <canvas id="bchart"></canvas>
+          </div>
+        </div>
+        <div class="chart-note">연한 색 막대 = 추정치</div>
+        <div class="b-section-title"><span class="icon">📰</span> 최근 이슈 / 뉴스</div>
+        ${issHTML}
+      </div>
+    </div>
+
+    <div class="b-footer">📞 관심 있으시면 전화 주세요! 담당자가 바로 안내드리겠습니다.</div>`;
+
+  if (chartInst) { chartInst.destroy(); chartInst = null; }
+  const ctx = document.getElementById('bchart');
+  if (ctx) {
+    const vals = quarters.map(q => q.val);
+    const last = vals.length - 1;
+    chartInst = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: quarters.map(q => q.label),
+        datasets: [{
+          data: vals,
+          backgroundColor: vals.map((_, i) => i === last ? '#CADCFC' : '#1E2761'),
+          borderRadius: 3,
+          borderSkipped: false,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => `${c.parsed.y}조원` } }
+        },
+        scales: {
+          x: { ticks: { font: { size: 9 }, color: '#94A3B8', autoSkip: false, maxRotation: 0 }, grid: { display: false } },
+          y: { ticks: { font: { size: 9 }, color: '#94A3B8', callback: v => v + '조' }, grid: { color: 'rgba(0,0,0,0.05)' }, beginAtZero: true }
+        }
+      }
+    });
+  }
+}
+
+buildQInputs();
+buildPanels();
+render();
+</script>
+</body>
+</html>
